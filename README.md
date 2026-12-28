@@ -97,7 +97,7 @@ TaskFlow/
 │   ├── graphBuilder.js
 │   ├── topologicalSort.js
 │   ├── criticalPath.js
-│   ├── priorityScheduling.js
+│   ├── priorityScheduler.js
 │   ├── delayAnalysis.js
 │   ├── benchmark.js
 │   ├── bruteForce.js
