@@ -1,6 +1,7 @@
 const { buildGraph } = require('../../../algorithms/graphBuilder');
 const { topologicalSort } = require('../../../algorithms/topologicalSort');
 const { calculateCriticalPath } = require('../../../algorithms/criticalPath');
+const { scheduleByPriority } = require('../../../algorithms/priorityScheduler');
 
 function getExecutionOrder(tasks) {
   const { orderedTasks, ...result } = topologicalSort(tasks);
@@ -17,4 +18,9 @@ function getCriticalPath(tasks) {
   return { valid: true, ...calculateCriticalPath(graph) };
 }
 
-module.exports = { getExecutionOrder, getCriticalPath };
+function getPriorityOrder(tasks) {
+  const { scheduledTasks, ...result } = scheduleByPriority(tasks);
+  return result;
+}
+
+module.exports = { getExecutionOrder, getCriticalPath, getPriorityOrder };

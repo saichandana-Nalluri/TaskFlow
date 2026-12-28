@@ -20,4 +20,5 @@ function handle(serviceFunction) {
 module.exports = {
   getExecutionOrder: handle(scheduleService.getExecutionOrder),
   getCriticalPath: handle(scheduleService.getCriticalPath),
+  getPriorityOrder: handle(scheduleService.getPriorityOrder),
 };
