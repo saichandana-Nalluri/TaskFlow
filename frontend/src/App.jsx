@@ -2,6 +2,10 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   API_BASE_URL,
   checkHealth,
+  fetchTasks,
+  createTask,
+  updateTask,
+  deleteTask,
   fetchCriticalPath,
   fetchExecutionOrder,
   fetchPriorityOrder,
@@ -59,8 +63,8 @@ function loadInitialState() {
 
 export default function App() {
   const initial = useMemo(() => loadInitialState(), []);
-  const [project, setProject] = useState(initial.project);
-  const [tasks, setTasks] = useState(initial.tasks);
+const [project, setProject] = useState(initial.project);
+const [tasks, setTasks] = useState([]);
   const [activeTab, setActiveTab] = useState('overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
@@ -75,13 +79,14 @@ export default function App() {
   const [cpmResult, setCpmResult] = useState(null);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ project, tasks }));
-    } catch {
-      // Ignore storage quota errors
+  async function loadTasks() {
+    const res = await fetchTasks();
+    if (res.ok && res.data?.valid) {
+      setTasks(res.data.tasks || []);
     }
-  }, [project, tasks]);
-
+  }
+  loadTasks();
+}, []);
   const verifyHealth = useCallback(async () => {
     setBackendStatus('checking');
     try {
@@ -153,32 +158,64 @@ export default function App() {
     setEditingTask(null);
   };
 
-  const handleSaveTask = (taskData, previousId) => {
-    if (previousId) {
-      setTasks((prev) => prev.map((t) => (t.id === previousId ? taskData : t)));
-      setEditingTask(null);
-    } else {
-      setTasks((prev) => [...prev, taskData]);
-    }
-  };
+  const handleSaveTask = async (taskData, previousId) => {
+  const res = previousId
+    ? await updateTask(previousId, taskData)
+    : await createTask(taskData);
 
-  const handleDeleteTask = (taskId) => {
-    setTasks((prev) =>
-      prev
-        .filter((t) => t.id !== taskId)
-        .map((t) => ({
-          ...t,
-          dependencies: t.dependencies.filter((depId) => depId !== taskId),
-        }))
-    );
-    if (editingTask?.id === taskId) {
-      setEditingTask(null);
-    }
-  };
+  if (!res.ok) {
+    alert(res.data?.errors?.join('\n') || res.data?.error || 'Could not save task.');
+    return;
+  }
 
-  const handleStatusChange = (taskId, status) => {
-    setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status } : t)));
-  };
+  const savedTask = { ...taskData, ...res.data.task };
+
+  setTasks((prev) =>
+    previousId
+      ? prev.map((t) => (t.id === previousId ? savedTask : t))
+      : [...prev, savedTask]
+  );
+
+  setEditingTask(null);
+};
+
+  const handleDeleteTask = async (taskId) => {
+  const res = await deleteTask(taskId);
+
+  if (!res.ok) {
+    alert(res.data?.error || 'Could not delete task.');
+    return;
+  }
+
+  setTasks((prev) =>
+    prev
+      .filter((t) => t.id !== taskId)
+      .map((t) => ({
+        ...t,
+        dependencies: (t.dependencies || []).filter((depId) => depId !== taskId),
+      }))
+  );
+
+  if (editingTask?.id === taskId) {
+    setEditingTask(null);
+  }
+};
+
+  const handleStatusChange = async (taskId, status) => {
+  const task = tasks.find((t) => t.id === taskId);
+  if (!task) return;
+
+  const res = await updateTask(taskId, { ...task, status });
+
+  if (!res.ok) {
+    alert(res.data?.error || 'Could not update task status.');
+    return;
+  }
+
+  setTasks((prev) =>
+    prev.map((t) => (t.id === taskId ? { ...t, status } : t))
+  );
+};
 
   const handleEditFromAnyView = (task) => {
     setEditingTask(task);

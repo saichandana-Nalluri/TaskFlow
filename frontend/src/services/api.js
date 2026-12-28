@@ -29,6 +29,32 @@ export async function checkHealth() {
   return request('/health');
 }
 
+// Live SQLite task endpoints
+export async function fetchTasks() {
+  return request('/tasks');
+}
+
+export async function createTask(task) {
+  return request('/tasks', {
+    method: 'POST',
+    body: JSON.stringify(task),
+  });
+}
+
+export async function updateTask(id, task) {
+  return request(`/tasks/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(task),
+  });
+}
+
+export async function deleteTask(id) {
+  return request(`/tasks/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+
 export async function fetchExecutionOrder(tasks) {
   return request('/schedule/order', {
     method: 'POST',
