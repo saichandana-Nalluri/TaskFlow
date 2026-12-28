@@ -8,7 +8,7 @@ function handle(serviceFunction) {
       return res.status(400).json({ valid: false, errors: ['"tasks" must be an array.'] });
     }
 
-    const result = serviceFunction(tasks);
+    const result = serviceFunction(tasks, req.body);
 
     if (result.valid) {
       return res.status(200).json(result);
@@ -21,4 +21,5 @@ module.exports = {
   getExecutionOrder: handle(scheduleService.getExecutionOrder),
   getCriticalPath: handle(scheduleService.getCriticalPath),
   getPriorityOrder: handle(scheduleService.getPriorityOrder),
+  getDelayImpact: handle(scheduleService.getDelayImpact),
 };
