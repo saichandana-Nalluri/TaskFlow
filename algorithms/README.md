@@ -10,6 +10,7 @@ Pure JavaScript (CommonJS) DSA module with **zero external dependencies**. Membe
 - `criticalPath.js` — Critical Path Method (DP forward/backward pass, $O(V + E)$), slack, optional calendar dates, and graph `nodes`/`edges`.
 - `delayAnalysis.js` — Task delay simulation (`analyzeDelay`) and `checkDueDateRisks`.
 - `benchmark.js` — Synthetic DAG generator and execution-time benchmark script.
+- `bruteForce.js` — Naive/brute-force versions of topological sort, cycle detection, priority scheduling, and critical path (all-paths recursion) plus side-by-side comparison benchmark.
 - `index.js` — Single entry point exporting all functions plus the all-in-one `analyzeTasks()` pipeline.
 - `test.js` — Automated test suite (uses Node's built-in `assert`).
 
@@ -73,4 +74,5 @@ From `analyzeTasks(tasks, options)`:
 ```powershell
 node algorithms/test.js
 node algorithms/benchmark.js
+node algorithms/bruteForce.js
 ```

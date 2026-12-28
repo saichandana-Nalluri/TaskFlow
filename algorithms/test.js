@@ -20,6 +20,11 @@ const {
   analyzeDelay,
   checkDueDateRisks,
   generateRandomDag,
+  bruteForceTopologicalSort,
+  bruteForceCycleDetection,
+  bruteForcePrioritySchedule,
+  bruteForceCriticalPath,
+  generateDiamondChain,
 } = require('./index');
 
 let passed = 0;
@@ -269,6 +274,44 @@ test('generateRandomDag always creates valid acyclic graphs', () => {
   const res = topologicalSort(dag);
   assert.strictEqual(res.valid, true);
   assert.strictEqual(res.order.length, 100);
+});
+
+// 7. Brute-force vs Optimal equivalence tests
+test('bruteForce algorithms match optimal outputs on sample and cyclic graphs', () => {
+  const tasks = sampleTasks();
+
+  const bfTopo = bruteForceTopologicalSort(tasks);
+  assert.strictEqual(bfTopo.valid, true);
+  assert.strictEqual(bfTopo.order.length, 4);
+  assert.ok(bfTopo.order.indexOf('T101') < bfTopo.order.indexOf('T102'));
+  assert.ok(bfTopo.order.indexOf('T101') < bfTopo.order.indexOf('T103'));
+  assert.ok(bfTopo.order.indexOf('T102') < bfTopo.order.indexOf('T104'));
+  assert.ok(bfTopo.order.indexOf('T103') < bfTopo.order.indexOf('T104'));
+
+  const bfPrio = bruteForcePrioritySchedule(tasks);
+  const optPrio = scheduleByPriority(tasks);
+  assert.deepStrictEqual(bfPrio.executionOrder, optPrio.executionOrder);
+
+  const bfCpm = bruteForceCriticalPath(tasks);
+  const optCpm = calculateCriticalPath(tasks);
+  assert.strictEqual(bfCpm.projectDuration, optCpm.projectDuration);
+  assert.deepStrictEqual(bfCpm.criticalPath, optCpm.criticalPath);
+
+  const diamond = generateDiamondChain(5);
+  const bfDiamond = bruteForceCriticalPath(diamond);
+  const optDiamond = calculateCriticalPath(diamond);
+  assert.strictEqual(bfDiamond.pathsExplored, 32);
+  assert.strictEqual(bfDiamond.projectDuration, optDiamond.projectDuration);
+
+  const cyclic = [
+    { id: 'A', duration: 1, dependencies: ['C'] },
+    { id: 'B', duration: 1, dependencies: ['A'] },
+    { id: 'C', duration: 1, dependencies: ['B'] },
+  ];
+  assert.strictEqual(bruteForceCycleDetection(cyclic).hasCycle, true);
+  assert.strictEqual(bruteForceTopologicalSort(cyclic).hasCycle, true);
+  assert.strictEqual(bruteForcePrioritySchedule(cyclic).hasCycle, true);
+  assert.strictEqual(bruteForceCriticalPath(cyclic).hasCycle, true);
 });
 
 console.log(`\nAll ${passed} tests passed.`);

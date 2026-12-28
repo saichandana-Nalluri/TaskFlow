@@ -11,6 +11,14 @@ const { MinHeap, compareTasks, scheduleByPriority, getReadyTasks } = require('./
 const { calculateCriticalPath } = require('./criticalPath');
 const { analyzeDelay, checkDueDateRisks } = require('./delayAnalysis');
 const { generateRandomDag, runBenchmarks } = require('./benchmark');
+const {
+  bruteForceTopologicalSort,
+  bruteForceCycleDetection,
+  bruteForcePrioritySchedule,
+  bruteForceCriticalPath,
+  generateDiamondChain,
+  compareNaiveVsOptimal,
+} = require('./bruteForce');
 
 /**
  * Runs the full analysis pipeline in a single call for a project's task list.
@@ -136,4 +144,12 @@ module.exports = {
   // Benchmarking
   generateRandomDag,
   runBenchmarks,
+
+  // Brute-force / naive implementations & comparisons (for benchmarking & demos)
+  bruteForceTopologicalSort,
+  bruteForceCycleDetection,
+  bruteForcePrioritySchedule,
+  bruteForceCriticalPath,
+  generateDiamondChain,
+  compareNaiveVsOptimal,
 };
