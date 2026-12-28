@@ -1,19 +1,3 @@
-/**
- * Brute-Force / Naive Algorithms & Comparison Benchmark for TaskFlow (RescueFlow)
- *
- * Kept separate from the optimal production modules so Member 2's backend always uses
- * the fast algorithms by default, while your team can still demonstrate and benchmark
- * brute-force vs. optimal time complexity for reports, demos, and viva.
- *
- * Included comparisons:
- *   1. Topological Sort:     Naive repeated full scan O(V^2 + VE)       vs Kahn's Queue O(V + E)
- *   2. Cycle Detection:      Naive DFS from every node O(V * (V + E))   vs 3-Color DFS / Kahn's O(V + E)
- *   3. Priority Scheduling:  Naive rescan + full sort O(V^2 log V + VE) vs Binary Min-Heap O((V + E) log V)
- *   4. Critical Path:        Naive all-paths recursion O(2^V)           vs Dynamic Programming O(V + E)
- *
- * Run comparison directly:
- *   node algorithms/bruteForce.js
- */
 
 const { buildGraph } = require('./graphBuilder');
 const { topologicalSort } = require('./topologicalSort');
@@ -21,19 +5,12 @@ const { compareTasks, scheduleByPriority } = require('./priorityScheduler');
 const { calculateCriticalPath } = require('./criticalPath');
 const { generateRandomDag, measureMs } = require('./benchmark');
 
-/**
- * Brute-force Topological Sort — O(V^2 + VE).
- * Repeatedly scans every unplaced task to check whether all of its dependencies
- * have already been placed in `order`.
- *
- * @param {Array<Object>} tasks
- * @returns {{ valid: boolean, hasCycle: boolean, order: string[], errors: string[] }}
- */
 function bruteForceTopologicalSort(tasks) {
   const graph = buildGraph(tasks);
+  let checks = 0;
+
   if (!graph.valid) {
-    const selfLoop = graph.errors.some((e) => e.includes('cannot depend on itself'));
-    return { valid: false, hasCycle: selfLoop, order: [], errors: graph.errors };
+    return { valid: false, hasCycle: false, order: [], checks };
   }
 
   const allTasks = Array.from(graph.taskMap.values());
@@ -44,12 +21,12 @@ function bruteForceTopologicalSort(tasks) {
     let foundNext = false;
 
     for (const task of allTasks) {
-      if (placed.has(task.id)) {
-        continue;
-      }
+      if (placed.has(task.id)) continue;
 
       let allDepsPlaced = true;
+
       for (const depId of task.dependencies) {
+        checks++;
         if (!placed.has(depId)) {
           allDepsPlaced = false;
           break;
@@ -64,30 +41,19 @@ function bruteForceTopologicalSort(tasks) {
     }
 
     if (!foundNext) {
-      return {
-        valid: false,
-        hasCycle: true,
-        order: [],
-        errors: ['Circular dependency detected (brute-force scan).'],
-      };
+      return { valid: false, hasCycle: true, order: [], checks };
     }
   }
 
-  return { valid: true, hasCycle: false, order, errors: [] };
+  return { valid: true, hasCycle: false, order, checks };
 }
 
-/**
- * Brute-force Cycle Detection — O(V * (V + E)) worst case.
- * Starts a brand-new DFS from every node to check if any path returns to that start node.
- *
- * @param {Array<Object>} tasks
- * @returns {{ valid: boolean, hasCycle: boolean, cycle: string[], errors: string[] }}
- */
 function bruteForceCycleDetection(tasks) {
   const graph = buildGraph(tasks);
+  let edgeChecks = 0;
+
   if (!graph.valid) {
-    const selfLoop = graph.errors.some((e) => e.includes('cannot depend on itself'));
-    return { valid: false, hasCycle: selfLoop, cycle: [], errors: graph.errors };
+    return { valid: false, hasCycle: false, cycle: [], edgeChecks };
   }
 
   const { adjList } = graph;
@@ -98,50 +64,42 @@ function bruteForceCycleDetection(tasks) {
 
     function dfs(node) {
       const neighbors = adjList.get(node) || [];
+
       for (const next of neighbors) {
-        if (next === startNode) {
-          return [...path, startNode];
-        }
+        edgeChecks++;
+
+        if (next === startNode) return [...path, startNode];
+
         if (!visited.has(next)) {
           visited.add(next);
           path.push(next);
+
           const found = dfs(next);
-          if (found) {
-            return found;
-          }
+          if (found) return found;
+
           path.pop();
         }
       }
+
       return null;
     }
 
     const cycle = dfs(startNode);
+
     if (cycle) {
-      return {
-        valid: false,
-        hasCycle: true,
-        cycle,
-        errors: [`Circular dependency detected: ${cycle.join(' -> ')}.`],
-      };
+      return { valid: false, hasCycle: true, cycle, edgeChecks };
     }
   }
 
-  return { valid: true, hasCycle: false, cycle: [], errors: [] };
+  return { valid: true, hasCycle: false, cycle: [], edgeChecks };
 }
 
-/**
- * Brute-force Priority Scheduler — O(V^2 log V + VE).
- * On every step, rescans ALL unscheduled tasks to collect ready ones,
- * then sorts the entire ready array instead of using a Min-Heap.
- *
- * @param {Array<Object>} tasks
- * @returns {{ valid: boolean, hasCycle: boolean, executionOrder: string[], errors: string[] }}
- */
 function bruteForcePrioritySchedule(tasks) {
   const graph = buildGraph(tasks);
+  let checks = 0;
+
   if (!graph.valid) {
-    const selfLoop = graph.errors.some((e) => e.includes('cannot depend on itself'));
-    return { valid: false, hasCycle: selfLoop, executionOrder: [], errors: graph.errors };
+    return { valid: false, hasCycle: false, executionOrder: [], checks };
   }
 
   const allTasks = Array.from(graph.taskMap.values());
@@ -152,96 +110,63 @@ function bruteForcePrioritySchedule(tasks) {
     const ready = [];
 
     for (const task of allTasks) {
-      if (scheduled.has(task.id)) {
-        continue;
-      }
+      if (scheduled.has(task.id)) continue;
+
       let allDepsDone = true;
+
       for (const depId of task.dependencies) {
+        checks++;
+
         if (!scheduled.has(depId)) {
           allDepsDone = false;
           break;
         }
       }
-      if (allDepsDone) {
-        ready.push(task);
-      }
+
+      if (allDepsDone) ready.push(task);
     }
 
     if (ready.length === 0) {
-      return {
-        valid: false,
-        hasCycle: true,
-        executionOrder: [],
-        errors: ['Circular dependency detected (brute-force priority schedule).'],
-      };
+      return { valid: false, hasCycle: true, executionOrder: [], checks };
     }
 
     ready.sort(compareTasks);
     const chosen = ready[0];
+
     scheduled.add(chosen.id);
     executionOrder.push(chosen.id);
   }
 
-  return { valid: true, hasCycle: false, executionOrder, errors: [] };
+  return { valid: true, hasCycle: false, executionOrder, checks };
 }
 
-/**
- * Brute-force Critical Path Method — Exponential O(2^V) on diamond DAGs.
- * Recursively enumerates EVERY path from every root task without memoization or DP.
- * Includes a `maxPaths` safety guard to prevent freezing on very large dense graphs.
- *
- * @param {Array<Object>} tasks
- * @param {{ maxPaths?: number }} [options]
- * @returns {{
- *   valid: boolean,
- *   hasCycle: boolean,
- *   projectDuration: number,
- *   criticalPath: string[],
- *   pathsExplored: number,
- *   truncated: boolean,
- *   errors: string[]
- * }}
- */
 function bruteForceCriticalPath(tasks, options = {}) {
   const maxPaths = options.maxPaths || 2000000;
   const graph = buildGraph(tasks);
+  let edgeChecks = 0;
+
   if (!graph.valid) {
-    const selfLoop = graph.errors.some((e) => e.includes('cannot depend on itself'));
     return {
-      valid: false,
-      hasCycle: selfLoop,
-      projectDuration: 0,
-      criticalPath: [],
-      pathsExplored: 0,
-      truncated: false,
-      errors: graph.errors,
+      valid: false, hasCycle: false, projectDuration: 0,
+      criticalPath: [], pathsExplored: 0, edgeChecks
     };
   }
 
-  // Guard against infinite recursion on cyclic input
   const cycleCheck = topologicalSort(graph);
+
   if (!cycleCheck.valid) {
     return {
-      valid: false,
-      hasCycle: cycleCheck.hasCycle,
-      projectDuration: 0,
-      criticalPath: [],
-      pathsExplored: 0,
-      truncated: false,
-      errors: cycleCheck.errors,
+      valid: false, hasCycle: true, projectDuration: 0,
+      criticalPath: [], pathsExplored: 0, edgeChecks
     };
   }
 
   const { taskMap, adjList, inDegree } = graph;
+
   if (taskMap.size === 0) {
     return {
-      valid: true,
-      hasCycle: false,
-      projectDuration: 0,
-      criticalPath: [],
-      pathsExplored: 0,
-      truncated: false,
-      errors: [],
+      valid: true, hasCycle: false, projectDuration: 0,
+      criticalPath: [], pathsExplored: 0, edgeChecks
     };
   }
 
@@ -251,26 +176,25 @@ function bruteForceCriticalPath(tasks, options = {}) {
   let truncated = false;
 
   function dfs(nodeId, currentDuration, currentPath) {
-    if (truncated) {
-      return;
-    }
+    if (truncated) return;
 
     const totalDuration = currentDuration + taskMap.get(nodeId).duration;
     const neighbors = adjList.get(nodeId) || [];
 
     if (neighbors.length === 0) {
-      pathsExplored += 1;
+      pathsExplored++;
+
       if (totalDuration > bestDuration) {
         bestDuration = totalDuration;
         bestPath = [...currentPath];
       }
-      if (pathsExplored >= maxPaths) {
-        truncated = true;
-      }
+
+      if (pathsExplored >= maxPaths) truncated = true;
       return;
     }
 
     for (const nextId of neighbors) {
+      edgeChecks++;
       currentPath.push(nextId);
       dfs(nextId, totalDuration, currentPath);
       currentPath.pop();
@@ -278,9 +202,7 @@ function bruteForceCriticalPath(tasks, options = {}) {
   }
 
   for (const [id, deg] of inDegree.entries()) {
-    if (deg === 0) {
-      dfs(id, 0, [id]);
-    }
+    if (deg === 0) dfs(id, 0, [id]);
   }
 
   return {
@@ -289,103 +211,142 @@ function bruteForceCriticalPath(tasks, options = {}) {
     projectDuration: bestDuration,
     criticalPath: bestPath,
     pathsExplored,
+    edgeChecks,
     truncated,
-    errors: truncated
-      ? [`Stopped after exploring ${maxPaths} paths (graph too large for brute-force).`]
-      : [],
   };
 }
 
-/**
- * Generates a chain of diamond layers with 2^layers distinct paths.
- * Ideal for demonstrating why DP CPM O(V + E) destroys brute-force recursion O(2^V).
- *
- * @param {number} layers
- * @returns {Array<Object>}
- */
 function generateDiamondChain(layers) {
   const tasks = [];
   let prevLayer = ['START'];
-  tasks.push({ id: 'START', taskName: 'Start', duration: 1, priority: 1, dependencies: [] });
 
-  for (let l = 1; l <= layers; l += 1) {
+  tasks.push({
+    id: 'START', taskName: 'Start',
+    duration: 1, priority: 1, dependencies: []
+  });
+
+  for (let l = 1; l <= layers; l++) {
     const a = `L${l}A`;
     const b = `L${l}B`;
-    tasks.push({ id: a, taskName: `Layer ${l} A`, duration: l % 2 === 0 ? 3 : 2, priority: 1, dependencies: [...prevLayer] });
-    tasks.push({ id: b, taskName: `Layer ${l} B`, duration: l % 2 === 0 ? 2 : 4, priority: 2, dependencies: [...prevLayer] });
+
+    tasks.push({
+      id: a, taskName: `Layer ${l} A`,
+      duration: l % 2 === 0 ? 3 : 2,
+      priority: 1, dependencies: [...prevLayer]
+    });
+
+    tasks.push({
+      id: b, taskName: `Layer ${l} B`,
+      duration: l % 2 === 0 ? 2 : 4,
+      priority: 2, dependencies: [...prevLayer]
+    });
+
     prevLayer = [a, b];
   }
 
-  tasks.push({ id: 'END', taskName: 'End', duration: 1, priority: 1, dependencies: [...prevLayer] });
+  tasks.push({
+    id: 'END', taskName: 'End',
+    duration: 1, priority: 1, dependencies: [...prevLayer]
+  });
+
   return tasks;
 }
 
-/**
- * Runs side-by-side benchmarks comparing brute-force vs. optimal algorithms.
- */
-function compareNaiveVsOptimal() {
-  // Warm up V8 JIT
-  const warm = generateRandomDag(20, 2, 7);
-  bruteForceTopologicalSort(warm);
-  topologicalSort(warm);
-  bruteForcePrioritySchedule(warm);
-  scheduleByPriority(warm);
-  bruteForceCycleDetection(warm);
-  bruteForceCriticalPath(generateDiamondChain(3));
-  calculateCriticalPath(generateDiamondChain(3));
+function generateCyclicTasks(taskCount) {
+  const tasks = generateRandomDag(taskCount, 2, 42);
 
+  if (taskCount >= 2) {
+    tasks[0].dependencies.push(tasks[taskCount - 1].id);
+    tasks[taskCount - 1].dependencies.push(tasks[0].id);
+  }
+
+  return tasks;
+}
+
+function compareNaiveVsOptimal() {
   const dagSizes = [50, 200, 500, 1000];
   const orderingResults = [];
 
   for (const size of dagSizes) {
     const tasks = generateRandomDag(size, 3, 42);
+
     const naiveTopo = measureMs(() => bruteForceTopologicalSort(tasks));
     const optTopo = measureMs(() => topologicalSort(tasks));
+
     const naivePrio = measureMs(() => bruteForcePrioritySchedule(tasks));
     const optPrio = measureMs(() => scheduleByPriority(tasks));
-    const naiveCycle = measureMs(() => bruteForceCycleDetection(tasks));
 
-    const prioMatch =
-      JSON.stringify(naivePrio.result.executionOrder) === JSON.stringify(optPrio.result.executionOrder);
+    const naiveCycle = measureMs(() => bruteForceCycleDetection(tasks));
+    const optCycle = measureMs(() => topologicalSort(tasks));
 
     orderingResults.push({
       tasks: size,
       naiveTopoMs: naiveTopo.ms,
+      naiveTopoChecks: naiveTopo.result.checks,
       optimalTopoMs: optTopo.ms,
       naiveCycleMs: naiveCycle.ms,
+      naiveCycleEdgeChecks: naiveCycle.result.edgeChecks,
+      optimalCycleMs: optCycle.ms,
       naivePrioMs: naivePrio.ms,
+      naivePrioChecks: naivePrio.result.checks,
       optimalPrioMs: optPrio.ms,
-      prioExactMatch: prioMatch,
+      prioExactMatch:
+        JSON.stringify(naivePrio.result.executionOrder) ===
+        JSON.stringify(optPrio.result.executionOrder),
     });
   }
 
-  const diamondLayers = [4, 8, 12, 16];
+  const cyclicResults = [];
+
+  for (const size of [50, 200, 500]) {
+    const tasks = generateCyclicTasks(size);
+
+    const naive = measureMs(() => bruteForceCycleDetection(tasks));
+    const optimal = measureMs(() => topologicalSort(tasks));
+
+    cyclicResults.push({
+      tasks: size,
+      naiveCycleMs: naive.ms,
+      naiveEdgeChecks: naive.result.edgeChecks,
+      optimalCycleMs: optimal.ms,
+      bothDetected: naive.result.hasCycle && optimal.result.hasCycle,
+    });
+  }
+
   const cpmResults = [];
 
-  for (const layers of diamondLayers) {
+  for (const layers of [4, 8, 12, 16]) {
     const tasks = generateDiamondChain(layers);
-    const naiveCpm = measureMs(() => bruteForceCriticalPath(tasks));
-    const optCpm = measureMs(() => calculateCriticalPath(tasks));
-    const durationMatch = naiveCpm.result.projectDuration === optCpm.result.projectDuration;
+
+    const naive = measureMs(() => bruteForceCriticalPath(tasks));
+    const optimal = measureMs(() => calculateCriticalPath(tasks));
 
     cpmResults.push({
-      diamondLayers: layers,
+      layers,
       tasks: tasks.length,
-      pathsExplored: naiveCpm.result.pathsExplored,
-      naiveCpmMs: naiveCpm.ms,
-      optimalDpCpmMs: optCpm.ms,
-      durationMatch,
+      pathsExplored: naive.result.pathsExplored,
+      naiveEdgeChecks: naive.result.edgeChecks,
+      naiveCpmMs: naive.ms,
+      optimalDpCpmMs: optimal.ms,
+      durationMatch:
+        naive.result.projectDuration === optimal.result.projectDuration,
     });
   }
 
-  return { orderingResults, cpmResults };
+  return { orderingResults, cyclicResults, cpmResults };
 }
 
 if (require.main === module) {
-  const { orderingResults, cpmResults } = compareNaiveVsOptimal();
-  console.log('\n1. Brute-Force vs Optimal: Topological Sort, Cycle Detection & Priority Scheduling (ms)\n');
+  const { orderingResults, cyclicResults, cpmResults } =
+    compareNaiveVsOptimal();
+
+  console.log('\n1. DAG Algorithm Comparison\n');
   console.table(orderingResults);
-  console.log('\n2. Brute-Force Recursion O(2^V) vs Optimal DP O(V + E): Critical Path on Diamond DAGs (ms)\n');
+
+  console.log('\n2. Cycle Detection on Cyclic Datasets\n');
+  console.table(cyclicResults);
+
+  console.log('\n3. Critical Path Comparison\n');
   console.table(cpmResults);
 }
 
