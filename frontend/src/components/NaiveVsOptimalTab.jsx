@@ -73,15 +73,15 @@ export default function NaiveVsOptimalTab({ tasks }) {
             </div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
-            <div className="card" style={{ background: '#fffbeb', borderColor: '#fde68a' }}>
+            <div className="card" style={{ background: 'rgba(245, 158, 11, 0.08)', borderColor: 'var(--warning-border)' }}>
               <span className="badge badge-medium">Naive — DFS From Every Node</span>
               <div className="stat-label" style={{ marginTop: 10 }}>Complexity: O(V × (V + E))</div>
-              <div className="stat-value" style={{ fontSize: 22 }}>{liveComparison.naive.cycleMs} ms</div>
+              <div className="stat-value warning" style={{ fontSize: 22 }}>{liveComparison.naive.cycleMs} ms</div>
               <div style={{ marginTop: 10 }}>
                 <OrderChain items={liveComparison.naive.cycle} variant="critical" />
               </div>
             </div>
-            <div className="card" style={{ background: '#ecfdf5', borderColor: '#a7f3d0' }}>
+            <div className="card" style={{ background: 'rgba(16, 185, 129, 0.08)', borderColor: 'var(--success-border)' }}>
               <span className="badge badge-low">Optimal — Single-Pass 3-Color DFS</span>
               <div className="stat-label" style={{ marginTop: 10 }}>Complexity: O(V + E)</div>
               <div className="stat-value success" style={{ fontSize: 22 }}>{liveComparison.optimal.cycleMs} ms</div>

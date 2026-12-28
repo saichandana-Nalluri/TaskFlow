@@ -15,6 +15,13 @@ export default function ProjectHeaderForm({ project, onChange, onLoadPreset }) {
         <div className="inline-actions">
           <button
             type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => onLoadPreset('integrationDemo')}
+          >
+            INTEGRATION.md (T1–T5)
+          </button>
+          <button
+            type="button"
             className="btn btn-secondary btn-sm"
             onClick={() => onLoadPreset('rescueStarter')}
           >

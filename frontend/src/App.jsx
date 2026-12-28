@@ -7,22 +7,28 @@ import {
   fetchPriorityOrder,
 } from './services/api';
 import { SAMPLE_PROJECTS } from './data/sampleProjects';
+import OverviewPanel from './components/OverviewPanel';
 import ProjectHeaderForm from './components/ProjectHeaderForm';
 import TaskForm from './components/TaskForm';
 import TaskTable from './components/TaskTable';
 import KanbanBoard from './components/KanbanBoard';
 import DependencyGraph from './components/DependencyGraph';
 import ScheduleTimeline from './components/ScheduleTimeline';
+import PriorityPanel from './components/PriorityPanel';
 import DelaySimulator from './components/DelaySimulator';
+import ResourceReadinessPanel from './components/ResourceReadinessPanel';
 import NaiveVsOptimalTab from './components/NaiveVsOptimalTab';
 
-const STORAGE_KEY = 'taskflow_frontend_state_v1';
+const STORAGE_KEY = 'taskflow_frontend_state_v2';
 
-const TABS = [
-  { id: 'tasks', label: 'Tasks & Forms' },
-  { id: 'kanban', label: 'Kanban Board' },
-  { id: 'graph', label: 'Dependency Graph' },
-  { id: 'schedule', label: 'Schedule & Delay' },
+const NAV_ITEMS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'tasks', label: 'Tasks' },
+  { id: 'execution', label: 'Execution Schedule' },
+  { id: 'critical-path', label: 'Critical Path' },
+  { id: 'priority', label: 'Priority Queue' },
+  { id: 'delay', label: 'Delay Analysis' },
+  { id: 'resources', label: 'Resource Readiness' },
   { id: 'compare', label: 'Naive vs Optimal' },
 ];
 
@@ -39,7 +45,7 @@ function loadInitialState() {
     // Ignore storage errors
   }
 
-  const starter = SAMPLE_PROJECTS.rescueStarter;
+  const starter = SAMPLE_PROJECTS.integrationDemo;
   return {
     project: {
       projectName: starter.projectName,
@@ -55,7 +61,8 @@ export default function App() {
   const initial = useMemo(() => loadInitialState(), []);
   const [project, setProject] = useState(initial.project);
   const [tasks, setTasks] = useState(initial.tasks);
-  const [activeTab, setActiveTab] = useState('tasks');
+  const [activeTab, setActiveTab] = useState('overview');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
 
   const [backendStatus, setBackendStatus] = useState('checking'); // checking | up | down
@@ -67,7 +74,6 @@ export default function App() {
   const [priorityResult, setPriorityResult] = useState(null);
   const [cpmResult, setCpmResult] = useState(null);
 
-  // Persist locally so edits survive page refreshes
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ project, tasks }));
@@ -129,6 +135,11 @@ export default function App() {
     runAnalysis(tasks);
   }, [tasks, runAnalysis]);
 
+  const handleNavigate = (tabId) => {
+    setActiveTab(tabId);
+    setMobileNavOpen(false);
+  };
+
   const handleLoadPreset = (presetKey) => {
     const preset = SAMPLE_PROJECTS[presetKey];
     if (!preset) return;
@@ -171,201 +182,244 @@ export default function App() {
 
   const handleEditFromAnyView = (task) => {
     setEditingTask(task);
-    setActiveTab('tasks');
+    handleNavigate('tasks');
   };
 
-  // Summary metrics
-  const completedCount = tasks.filter((t) => t.status === 'Completed').length;
-  const progressPct = tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0;
-
-  const statusMap = new Map(tasks.map((t) => [t.id, t.status]));
-  const readyCount = tasks.filter(
-    (t) =>
-      t.status === 'Pending' && t.dependencies.every((depId) => statusMap.get(depId) === 'Completed')
-  ).length;
-
   const hasValidCpm = Boolean(cpmResult?.valid);
-  const criticalCount = hasValidCpm ? cpmResult.criticalTasks?.length || 0 : 0;
+  const currentNav = NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[0];
+
+  const navCounts = {
+    tasks: tasks.length,
+    'critical-path': hasValidCpm ? cpmResult.criticalTasks?.length || 0 : undefined,
+    priority: tasks.filter((t) => t.priority === 1).length,
+  };
 
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div className="topbar-inner">
-          <div className="brand">
-            <div className="brand-mark">TF</div>
-            <div>
-              <h1 className="brand-title">TaskFlow</h1>
-              <p className="brand-subtitle">
-                Emergency Relief Coordination • {project.projectName}
-              </p>
-            </div>
-          </div>
+    <div className="app-layout">
+      <div
+        className={`mobile-backdrop ${mobileNavOpen ? 'open' : ''}`}
+        onClick={() => setMobileNavOpen(false)}
+      />
 
-          <div className="topbar-actions">
-            <span
-              className={`status-pill ${
-                backendStatus === 'up' ? 'up' : backendStatus === 'down' ? 'down' : ''
-              }`}
-            >
-              <span className="status-dot" />
-              {backendStatus === 'up'
-                ? 'Backend Connected'
-                : backendStatus === 'down'
-                  ? 'Backend Offline'
-                  : 'Checking API…'}
-            </span>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => runAnalysis(tasks)}
-              disabled={analyzing}
-            >
-              {analyzing ? 'Syncing…' : 'Refresh Analysis'}
-            </button>
+      <aside className={`sidebar ${mobileNavOpen ? 'open' : ''}`}>
+        <div className="sidebar-brand">
+          <div className="brand-mark">TF</div>
+          <div>
+            <h1 className="brand-title">TaskFlow</h1>
+            <p className="brand-subtitle">Emergency Operations</p>
           </div>
         </div>
-      </header>
 
-      <main className="main-content">
-        {/* Connection & validation banners */}
-        {apiError && (
-          <div className="banner error">
-            <span>{apiError}</span>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => runAnalysis(tasks)}>
-              Retry
-            </button>
-          </div>
-        )}
-
-        {!apiError && analysisErrors.length > 0 && (
-          <div className="banner error">
-            <div>
-              <strong>
-                {cpmResult?.hasCycle
-                  ? 'Circular Dependency Detected (HTTP 409):'
-                  : 'Task Validation Error (HTTP 400):'}
-              </strong>
-              <ul>
-                {analysisErrors.map((err, idx) => (
-                  <li key={idx}>{err}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        )}
-
-        {/* KPI Dashboard Row */}
-        <section className="stats-grid">
-          <div className="stat-card">
-            <div className="stat-label">Total Tasks</div>
-            <div className="stat-value">{tasks.length}</div>
-            <div className="stat-meta">{project.location || 'No location set'}</div>
-          </div>
-
-          <div className="stat-card">
-            <div className="stat-label">Progress</div>
-            <div className="stat-value success">{progressPct}%</div>
-            <div className="progress-track">
-              <div className="progress-fill" style={{ width: `${progressPct}%` }} />
-            </div>
-            <div className="stat-meta">
-              {completedCount} of {tasks.length} completed
-            </div>
-          </div>
-
-          <div className="stat-card">
-            <div className="stat-label">Min. Duration</div>
-            <div className="stat-value">{hasValidCpm ? `${cpmResult.projectDuration}d` : '—'}</div>
-            <div className="stat-meta">From Critical Path (DP)</div>
-          </div>
-
-          <div className="stat-card">
-            <div className="stat-label">Critical Tasks</div>
-            <div className="stat-value critical">{hasValidCpm ? criticalCount : '—'}</div>
-            <div className="stat-meta">Zero slack tasks</div>
-          </div>
-
-          <div className="stat-card">
-            <div className="stat-label">Ready to Start</div>
-            <div className="stat-value">{readyCount}</div>
-            <div className="stat-meta">Unblocked Pending tasks</div>
-          </div>
-        </section>
-
-        {/* Tabs */}
-        <nav className="tabs-bar" aria-label="Views">
-          {TABS.map((tab) => (
+        <nav className="sidebar-nav" aria-label="Primary">
+          {NAV_ITEMS.map((item) => (
             <button
-              key={tab.id}
+              key={item.id}
               type="button"
-              className={`tab-btn ${activeTab === tab.id ? 'active' : ''}`}
-              onClick={() => setActiveTab(tab.id)}
+              className={`nav-item ${activeTab === item.id ? 'active' : ''}`}
+              onClick={() => handleNavigate(item.id)}
             >
-              {tab.label}
+              <span>{item.label}</span>
+              {navCounts[item.id] !== undefined && (
+                <span className="nav-badge">{navCounts[item.id]}</span>
+              )}
             </button>
           ))}
         </nav>
 
-        {/* Tab content */}
-        {activeTab === 'tasks' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <ProjectHeaderForm
-              project={project}
-              onChange={setProject}
-              onLoadPreset={handleLoadPreset}
-            />
-            <div className="two-col">
-              <TaskForm
-                tasks={tasks}
-                editingTask={editingTask}
-                onSave={handleSaveTask}
-                onCancelEdit={() => setEditingTask(null)}
-              />
-              <TaskTable
-                tasks={tasks}
-                criticalSchedule={hasValidCpm ? cpmResult.schedule : null}
-                onEdit={setEditingTask}
-                onDelete={handleDeleteTask}
-                onStatusChange={handleStatusChange}
-              />
+        <div className="sidebar-footer">
+          <div>
+            <strong>API:</strong> <span className="mono">{API_BASE_URL}</span>
+          </div>
+          <div>Tasks saved locally in browser storage. Scheduling computed by backend.</div>
+        </div>
+      </aside>
+
+      <div className="workspace">
+        <header className="topbar">
+          <div className="topbar-inner">
+            <div className="topbar-left">
+              <button
+                type="button"
+                className="menu-toggle"
+                onClick={() => setMobileNavOpen((open) => !open)}
+                aria-label="Toggle navigation menu"
+              >
+                ☰
+              </button>
+              <div>
+                <h2 className="page-title">{currentNav.label}</h2>
+                <div className="page-meta">
+                  {project.projectName} • {project.location || 'No location set'}
+                </div>
+              </div>
+            </div>
+
+            <div className="topbar-actions">
+              <span
+                className={`status-pill ${
+                  backendStatus === 'up' ? 'up' : backendStatus === 'down' ? 'down' : ''
+                }`}
+              >
+                <span className="status-dot" />
+                {backendStatus === 'up'
+                  ? 'Backend Connected'
+                  : backendStatus === 'down'
+                    ? 'Backend Offline'
+                    : 'Checking API…'}
+              </span>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => runAnalysis(tasks)}
+                disabled={analyzing}
+              >
+                {analyzing ? 'Syncing…' : 'Refresh Analysis'}
+              </button>
             </div>
           </div>
-        )}
+        </header>
 
-        {activeTab === 'kanban' && (
-          <KanbanBoard
-            tasks={tasks}
-            criticalSchedule={hasValidCpm ? cpmResult.schedule : null}
-            onStatusChange={handleStatusChange}
-            onEdit={handleEditFromAnyView}
-          />
-        )}
+        <main className="main-content">
+          {apiError && (
+            <div className="banner error">
+              <span>{apiError}</span>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => runAnalysis(tasks)}>
+                Retry
+              </button>
+            </div>
+          )}
 
-        {activeTab === 'graph' && (
-          <DependencyGraph
-            nodes={hasValidCpm ? cpmResult.nodes : []}
-            edges={hasValidCpm ? cpmResult.edges : []}
-            hasCycle={Boolean(cpmResult?.hasCycle)}
-            cycle={cpmResult?.cycle || []}
-          />
-        )}
+          {!apiError && analysisErrors.length > 0 && (
+            <div className="banner error">
+              <div>
+                <strong>
+                  {cpmResult?.hasCycle
+                    ? 'Circular Dependency Detected (HTTP 409):'
+                    : 'Task Validation Error (HTTP 400):'}
+                </strong>
+                <ul>
+                  {analysisErrors.map((err, idx) => (
+                    <li key={idx}>{err}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
 
-        {activeTab === 'schedule' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <ScheduleTimeline
-              projectStartDate={project.projectStartDate}
-              executionOrder={orderResult?.valid ? orderResult.order : []}
-              priorityOrder={priorityResult?.valid ? priorityResult.executionOrder : []}
-              criticalPath={hasValidCpm ? cpmResult.criticalPath : []}
-              projectDuration={hasValidCpm ? cpmResult.projectDuration : 0}
-              orderedSchedule={hasValidCpm ? cpmResult.orderedSchedule : []}
+          {activeTab === 'overview' && (
+            <OverviewPanel
+              project={project}
+              tasks={tasks}
+              cpmResult={cpmResult}
+              orderResult={orderResult}
+              priorityResult={priorityResult}
+              onNavigate={handleNavigate}
             />
-            <DelaySimulator tasks={tasks} disabled={backendStatus !== 'up' || !hasValidCpm} />
-          </div>
-        )}
+          )}
 
-        {activeTab === 'compare' && <NaiveVsOptimalTab tasks={tasks} />}
-      </main>
+          {activeTab === 'tasks' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+              <div className="banner info">
+                <div>
+                  Task creation and editing are saved in <strong>frontend local storage</strong> so you can
+                  test any scenario instantly. Every scheduling calculation is requested live from the backend API.
+                </div>
+              </div>
+              <ProjectHeaderForm
+                project={project}
+                onChange={setProject}
+                onLoadPreset={handleLoadPreset}
+              />
+              <div className="two-col">
+                <TaskForm
+                  tasks={tasks}
+                  editingTask={editingTask}
+                  onSave={handleSaveTask}
+                  onCancelEdit={() => setEditingTask(null)}
+                />
+                <TaskTable
+                  tasks={tasks}
+                  criticalSchedule={hasValidCpm ? cpmResult.schedule : null}
+                  onEdit={setEditingTask}
+                  onDelete={handleDeleteTask}
+                  onStatusChange={handleStatusChange}
+                />
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'execution' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+              <section className="card">
+                <div className="card-header">
+                  <div>
+                    <h2 className="card-title">Valid Execution Order (Topological Sort)</h2>
+                    <p className="card-desc">
+                      Returned directly by <code>POST /api/schedule/order</code>.
+                    </p>
+                  </div>
+                </div>
+                {orderResult?.valid && orderResult.order?.length > 0 ? (
+                  <div className="chain">
+                    {orderResult.order.map((id, idx) => (
+                      <React.Fragment key={id}>
+                        <span className="chain-node mono">{id}</span>
+                        {idx < orderResult.order.length - 1 && <span className="chain-arrow">→</span>}
+                      </React.Fragment>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="empty-state">No valid execution order available yet.</div>
+                )}
+              </section>
+
+              <KanbanBoard
+                tasks={tasks}
+                criticalSchedule={hasValidCpm ? cpmResult.schedule : null}
+                onStatusChange={handleStatusChange}
+                onEdit={handleEditFromAnyView}
+              />
+            </div>
+          )}
+
+          {activeTab === 'critical-path' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+              <DependencyGraph
+                nodes={hasValidCpm ? cpmResult.nodes : []}
+                edges={hasValidCpm ? cpmResult.edges : []}
+                hasCycle={Boolean(cpmResult?.hasCycle)}
+                cycle={cpmResult?.cycle || []}
+              />
+              <ScheduleTimeline
+                projectStartDate={project.projectStartDate}
+                executionOrder={orderResult?.valid ? orderResult.order : []}
+                priorityOrder={priorityResult?.valid ? priorityResult.executionOrder : []}
+                criticalPath={hasValidCpm ? cpmResult.criticalPath : []}
+                projectDuration={hasValidCpm ? cpmResult.projectDuration : 0}
+                orderedSchedule={hasValidCpm ? cpmResult.orderedSchedule : []}
+              />
+            </div>
+          )}
+
+          {activeTab === 'priority' && (
+            <PriorityPanel
+              tasks={tasks}
+              priorityOrder={priorityResult?.valid ? priorityResult.executionOrder : []}
+              criticalSchedule={hasValidCpm ? cpmResult.schedule : null}
+            />
+          )}
+
+          {activeTab === 'delay' && (
+            <DelaySimulator tasks={tasks} disabled={backendStatus !== 'up' || !hasValidCpm} />
+          )}
+
+          {activeTab === 'resources' && (
+            <ResourceReadinessPanel tasks={tasks} backendUp={backendStatus === 'up'} />
+          )}
+
+          {activeTab === 'compare' && <NaiveVsOptimalTab tasks={tasks} />}
+        </main>
+      </div>
     </div>
   );
 }

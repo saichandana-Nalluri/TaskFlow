@@ -16,6 +16,7 @@ export default function TaskTable({
 }) {
   const [query, setQuery] = useState('');
   const [filterPriority, setFilterPriority] = useState('all');
+  const [filterStatus, setFilterStatus] = useState('all');
 
   const filtered = tasks.filter((task) => {
     const matchesQuery =
@@ -24,7 +25,8 @@ export default function TaskTable({
       task.taskName.toLowerCase().includes(query.toLowerCase()) ||
       (task.assignedTeam || '').toLowerCase().includes(query.toLowerCase());
     const matchesPriority = filterPriority === 'all' || String(task.priority) === filterPriority;
-    return matchesQuery && matchesPriority;
+    const matchesStatus = filterStatus === 'all' || task.status === filterStatus;
+    return matchesQuery && matchesPriority && matchesStatus;
   });
 
   return (
@@ -37,26 +39,30 @@ export default function TaskTable({
         <div className="inline-actions">
           <input
             type="text"
+            className="control-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search ID, name, team..."
-            style={{
-              padding: '6px 10px',
-              borderRadius: 8,
-              border: '1px solid var(--border-strong)',
-              fontSize: 12.5,
-              width: 190,
-            }}
+            style={{ width: 185, padding: '6px 10px', fontSize: 12.5 }}
           />
           <select
+            className="control-input"
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+            style={{ width: 135, padding: '6px 10px', fontSize: 12.5 }}
+          >
+            <option value="all">All Statuses</option>
+            {STATUS_OPTIONS.map((status) => (
+              <option key={status} value={status}>
+                {status}
+              </option>
+            ))}
+          </select>
+          <select
+            className="control-input"
             value={filterPriority}
             onChange={(e) => setFilterPriority(e.target.value)}
-            style={{
-              padding: '6px 10px',
-              borderRadius: 8,
-              border: '1px solid var(--border-strong)',
-              fontSize: 12.5,
-            }}
+            style={{ width: 130, padding: '6px 10px', fontSize: 12.5 }}
           >
             <option value="all">All Priorities</option>
             <option value="1">High</option>
@@ -116,15 +122,10 @@ export default function TaskTable({
                     </td>
                     <td>
                       <select
+                        className="control-input"
                         value={task.status}
                         onChange={(e) => onStatusChange(task.id, e.target.value)}
-                        style={{
-                          padding: '4px 8px',
-                          borderRadius: 6,
-                          border: '1px solid var(--border-strong)',
-                          fontSize: 12,
-                          background: '#fff',
-                        }}
+                        style={{ padding: '4px 8px', fontSize: 12, width: 'auto' }}
                       >
                         {STATUS_OPTIONS.map((status) => (
                           <option key={status} value={status}>

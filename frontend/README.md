@@ -1,27 +1,27 @@
 # TaskFlow Frontend (React + Vite)
 
-Emergency relief coordination UI built to work directly with Member 2's Express API (`backend/`) and Member 3's scheduling module (`algorithms/`).
+Emergency Operations Control Room UI built against the team's `INTEGRATION.md`, Express API (`backend/`), and scheduling module (`algorithms/`).
 
-## Features
+## Navigation Sections
 
-- **Project & Task Forms** — create/edit/delete relief tasks with priority, duration, team, dates, status, and chip-based dependency picker.
-- **Presets** — one-click loading for Starter (`T101`–`T104`), Flood Relief (`8 tasks`), and a Cycle Detection demo (`C101 → C102 → C103 → C101`).
-- **Live Dashboard** — total tasks, completion progress bar, minimum duration, critical task count, ready-to-start count, and backend health badge.
-- **Kanban Board** — `Pending`, `In Progress`, and `Completed` columns with automatic **Ready / Blocked** indicators and critical-task highlighting.
-- **Interactive Dependency Graph (SVG)** — auto-laid out by topological `level` with critical path edges highlighted and clickable node timing details.
-- **Schedule Timeline (Gantt & CPM Table)** — execution orders (Critical Path, Priority Queue, Topological Sort), visual Gantt bars with slack extensions, and full `ES/EF/LS/LF/Slack` table.
-- **Delay Impact Simulator** — simulates delaying any task by N days and visualizes slack absorption, shifted tasks, and critical path changes.
-- **Naive vs Optimal Comparison** — displays separate **Brute-Force / Naive** and **Optimal** outputs side-by-side (execution orders, cycle detection, critical paths, timings, and match checks) plus an interactive Diamond DAG stress test ($2^k$ paths vs linear DP).
+- **Overview** — Total, Pending, In-Progress, Completed, High-Priority, Minimum Duration, progress bar, urgent alerts, and live backend schedule snapshot.
+- **Tasks** — Local task CRUD (saved in browser `localStorage`), presets (`INTEGRATION.md` `T1–T5`, Starter `T101–T104`, Flood Relief 8 tasks, Cycle Demo), dependency chips, and search/status/priority filters.
+- **Execution Schedule** — Valid topological order from `POST /api/schedule/order` plus Kanban board with **Ready / Blocked** indicators.
+- **Critical Path** — Interactive SVG DAG (auto-laid out by topological level), Gantt timeline with slack extensions, and full `ES/EF/LS/LF/Slack` timing table.
+- **Priority Queue** — Min-Heap priority execution order from `POST /api/schedule/priority` grouped by High/Medium/Low.
+- **Delay Analysis** — Delay impact simulator via `POST /api/schedule/delay`.
+- **Resource Readiness** — Wired to Member 2's live SQLite APIs (`/api/resources`, `/api/task-resources`, `/api/resource-readiness/:taskId`).
+- **Naive vs Optimal** — Side-by-side comparison of Brute-Force/Naive vs Optimal outputs plus an interactive Diamond DAG stress test.
 
-## Connected Backend Endpoints
+## API Configuration
 
-Defaults to `http://localhost:5001` (override with `VITE_API_BASE_URL` in `.env`):
+Default `.env.example`:
 
-- `GET /api/health`
-- `POST /api/schedule/order`
-- `POST /api/schedule/critical-path`
-- `POST /api/schedule/priority`
-- `POST /api/schedule/delay`
+```env
+VITE_API_BASE_URL=http://localhost:5001/api
+```
+
+*(Accepts either `http://localhost:5001/api` or `http://localhost:5001`.)*
 
 ## Run Locally
 

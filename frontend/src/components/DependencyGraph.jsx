@@ -105,7 +105,7 @@ export default function DependencyGraph({ nodes = [], edges = [], hasCycle, cycl
                   markerHeight="6"
                   orient="auto-start-reverse"
                 >
-                  <path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8" />
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b" />
                 </marker>
                 <marker
                   id="arrow-critical"
@@ -116,7 +116,7 @@ export default function DependencyGraph({ nodes = [], edges = [], hasCycle, cycl
                   markerHeight="7"
                   orient="auto-start-reverse"
                 >
-                  <path d="M 0 0 L 10 5 L 0 10 z" fill="#dc2626" />
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="#ef4444" />
                 </marker>
               </defs>
 
@@ -138,7 +138,7 @@ export default function DependencyGraph({ nodes = [], edges = [], hasCycle, cycl
                     key={`${edge.from}->${edge.to}`}
                     d={path}
                     fill="none"
-                    stroke={edge.isCritical ? '#dc2626' : '#94a3b8'}
+                    stroke={edge.isCritical ? '#ef4444' : '#64748b'}
                     strokeWidth={edge.isCritical ? 2.8 : 1.7}
                     markerEnd={edge.isCritical ? 'url(#arrow-critical)' : 'url(#arrow-default)'}
                   />
@@ -150,17 +150,17 @@ export default function DependencyGraph({ nodes = [], edges = [], hasCycle, cycl
                 const isSelected = selectedId === node.id;
                 const isCompleted = node.status === 'Completed';
                 const stroke = node.isCritical
-                  ? '#dc2626'
+                  ? '#ef4444'
                   : isCompleted
-                    ? '#059669'
+                    ? '#10b981'
                     : isSelected
-                      ? '#2563eb'
-                      : '#cbd5e1';
+                      ? '#06b6d4'
+                      : '#334868';
                 const fill = node.isCritical
-                  ? '#fef2f2'
+                  ? '#2a1219'
                   : isCompleted
-                    ? '#ecfdf5'
-                    : '#ffffff';
+                    ? '#0e2822'
+                    : '#111a2e';
 
                 const shortName =
                   node.taskName.length > 22 ? `${node.taskName.slice(0, 21)}…` : node.taskName;
@@ -185,7 +185,7 @@ export default function DependencyGraph({ nodes = [], edges = [], hasCycle, cycl
                       y="22"
                       fontSize="11.5"
                       fontWeight="700"
-                      fill={node.isCritical ? '#b91c1c' : '#334155'}
+                      fill={node.isCritical ? '#fca5a5' : '#67e8f9'}
                       fontFamily="ui-monospace, monospace"
                     >
                       {node.id}
@@ -196,14 +196,14 @@ export default function DependencyGraph({ nodes = [], edges = [], hasCycle, cycl
                       fontSize="10.5"
                       fontWeight="700"
                       textAnchor="end"
-                      fill={node.isCritical ? '#dc2626' : '#64748b'}
+                      fill={node.isCritical ? '#f87171' : '#94a3b8'}
                     >
                       {node.isCritical ? 'CRITICAL' : `Slack ${node.slack}d`}
                     </text>
-                    <text x="12" y="43" fontSize="12.5" fontWeight="600" fill="#0f172a">
+                    <text x="12" y="43" fontSize="12.5" fontWeight="600" fill="#f1f5f9">
                       {shortName}
                     </text>
-                    <text x="12" y="65" fontSize="11" fill="#64748b" fontFamily="ui-monospace, monospace">
+                    <text x="12" y="65" fontSize="11" fill="#94a3b8" fontFamily="ui-monospace, monospace">
                       {`${node.duration}d  •  Day ${node.earliestStart}→${node.earliestFinish}`}
                     </text>
                   </g>

@@ -101,16 +101,11 @@ export default function KanbanBoard({ tasks, criticalSchedule, onStatusChange, o
                         }}
                       >
                         <select
+                          className="control-input"
                           aria-label={`Change status for ${task.id}`}
                           value={task.status}
                           onChange={(e) => onStatusChange(task.id, e.target.value)}
-                          style={{
-                            padding: '4px 8px',
-                            borderRadius: 6,
-                            border: '1px solid var(--border-strong)',
-                            fontSize: 12,
-                            background: '#fff',
-                          }}
+                          style={{ padding: '4px 8px', fontSize: 12, width: 'auto' }}
                         >
                           {STATUS_OPTIONS.map((opt) => (
                             <option key={opt} value={opt}>
