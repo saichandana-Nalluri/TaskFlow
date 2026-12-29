@@ -72,21 +72,40 @@ const [tasks, setTasks] = useState([]);
   const [backendStatus, setBackendStatus] = useState('checking'); // checking | up | down
   const [analyzing, setAnalyzing] = useState(false);
   const [apiError, setApiError] = useState('');
+  const [notice, setNotice] = useState(null); // { type: 'info'|'success'|'warning'|'error', text: string }
+  const [previewMode, setPreviewMode] = useState(false);
   const [analysisErrors, setAnalysisErrors] = useState([]);
 
   const [orderResult, setOrderResult] = useState(null);
   const [priorityResult, setPriorityResult] = useState(null);
   const [cpmResult, setCpmResult] = useState(null);
 
-  useEffect(() => {
-  async function loadTasks() {
-    const res = await fetchTasks();
-    if (res.ok && res.data?.valid) {
-      setTasks(res.data.tasks || []);
+  const loadTasksFromBackend = useCallback(async () => {
+    try {
+      const res = await fetchTasks();
+      if (res.ok && res.data?.valid) {
+        setTasks(res.data.tasks || []);
+        setPreviewMode(false);
+        setBackendStatus('up');
+        return true;
+      }
+      setNotice({
+        type: 'error',
+        text: res.data?.error || 'Could not load tasks from backend.',
+      });
+      return false;
+    } catch {
+      setBackendStatus('down');
+      setApiError(
+        `Cannot reach TaskFlow backend at ${API_BASE_URL}. Start the backend server (cd backend && npm start) and click Retry.`
+      );
+      return false;
     }
-  }
-  loadTasks();
-}, []);
+  }, []);
+
+  useEffect(() => {
+    loadTasksFromBackend();
+  }, [loadTasksFromBackend]);
   const verifyHealth = useCallback(async () => {
     setBackendStatus('checking');
     try {
@@ -121,7 +140,7 @@ const [tasks, setTasks] = useState([]);
     } catch {
       setBackendStatus('down');
       setApiError(
-        `Cannot reach TaskFlow backend at ${API_BASE_URL}. Start the backend server (from the backend branch: cd backend && npm start) and click Retry.`
+        `Cannot reach TaskFlow backend at ${API_BASE_URL}. Start the backend server (cd backend && npm start) and click Retry.`
       );
       setOrderResult(null);
       setCpmResult(null);
@@ -145,77 +164,176 @@ const [tasks, setTasks] = useState([]);
     setMobileNavOpen(false);
   };
 
-  const handleLoadPreset = (presetKey) => {
+  const handleLoadPreset = async (presetKey) => {
     const preset = SAMPLE_PROJECTS[presetKey];
     if (!preset) return;
+
     setProject({
       projectName: preset.projectName,
       location: preset.location,
       description: preset.description,
       projectStartDate: preset.projectStartDate,
     });
-    setTasks(preset.tasks.map((t) => ({ ...t, dependencies: [...t.dependencies] })));
     setEditingTask(null);
+
+    // Cycle Demo intentionally contains a circular dependency, so preview it in memory
+    // rather than persisting invalid data into SQLite.
+    if (presetKey === 'cyclicDemo' || backendStatus !== 'up') {
+      setTasks(preset.tasks.map((t) => ({ ...t, dependencies: [...t.dependencies] })));
+      setPreviewMode(true);
+      setNotice({
+        type: 'warning',
+        text:
+          presetKey === 'cyclicDemo'
+            ? 'Previewing Cycle Demo in memory to demonstrate HTTP 409 circular dependency detection. Backend SQLite blocks saving circular dependencies.'
+            : 'Backend is offline — preset loaded in temporary preview mode.',
+      });
+      return;
+    }
+
+    setAnalyzing(true);
+    setNotice(null);
+    try {
+      const existingRes = await fetchTasks();
+      const existingTasks = existingRes.ok && existingRes.data?.valid ? existingRes.data.tasks || [] : [];
+
+      for (const existing of existingTasks) {
+        await deleteTask(existing.id);
+      }
+
+      const createdTasks = [];
+      for (const task of preset.tasks) {
+        const res = await createTask(task);
+        if (!res.ok) {
+          setNotice({
+            type: 'error',
+            text: (res.data?.errors || [res.data?.error || `Failed to create ${task.id}.`]).join(' '),
+          });
+          await loadTasksFromBackend();
+          return;
+        }
+        createdTasks.push({ ...task, ...res.data.task });
+      }
+
+      setTasks(createdTasks);
+      setPreviewMode(false);
+      setNotice({
+        type: 'success',
+        text: `Loaded "${preset.projectName}" (${createdTasks.length} tasks) into SQLite.`,
+      });
+    } catch {
+      setNotice({
+        type: 'error',
+        text: 'Network error while saving preset to backend.',
+      });
+    } finally {
+      setAnalyzing(false);
+    }
   };
 
   const handleSaveTask = async (taskData, previousId) => {
-  const res = previousId
-    ? await updateTask(previousId, taskData)
-    : await createTask(taskData);
+    setNotice(null);
 
-  if (!res.ok) {
-    alert(res.data?.errors?.join('\n') || res.data?.error || 'Could not save task.');
-    return;
-  }
+    if (previewMode) {
+      setTasks((prev) =>
+        previousId ? prev.map((t) => (t.id === previousId ? taskData : t)) : [...prev, taskData]
+      );
+      setEditingTask(null);
+      return;
+    }
 
-  const savedTask = { ...taskData, ...res.data.task };
+    try {
+      const res = previousId
+        ? await updateTask(previousId, taskData)
+        : await createTask(taskData);
 
-  setTasks((prev) =>
-    previousId
-      ? prev.map((t) => (t.id === previousId ? savedTask : t))
-      : [...prev, savedTask]
-  );
+      if (!res.ok) {
+        setNotice({
+          type: 'error',
+          text: res.data?.errors?.join(' ') || res.data?.error || 'Could not save task.',
+        });
+        return;
+      }
 
-  setEditingTask(null);
-};
+      const savedTask = { ...taskData, ...res.data.task };
+      setTasks((prev) =>
+        previousId
+          ? prev.map((t) => (t.id === previousId ? savedTask : t))
+          : [...prev, savedTask]
+      );
+      setEditingTask(null);
+      setNotice({
+        type: 'success',
+        text: previousId ? `Updated task ${savedTask.id} in SQLite.` : `Saved task ${savedTask.id} to SQLite.`,
+      });
+    } catch {
+      setNotice({ type: 'error', text: 'Network error while saving task.' });
+    }
+  };
 
   const handleDeleteTask = async (taskId) => {
-  const res = await deleteTask(taskId);
+    setNotice(null);
 
-  if (!res.ok) {
-    alert(res.data?.error || 'Could not delete task.');
-    return;
-  }
+    if (previewMode) {
+      setTasks((prev) =>
+        prev
+          .filter((t) => t.id !== taskId)
+          .map((t) => ({
+            ...t,
+            dependencies: (t.dependencies || []).filter((depId) => depId !== taskId),
+          }))
+      );
+      if (editingTask?.id === taskId) {
+        setEditingTask(null);
+      }
+      return;
+    }
 
-  setTasks((prev) =>
-    prev
-      .filter((t) => t.id !== taskId)
-      .map((t) => ({
-        ...t,
-        dependencies: (t.dependencies || []).filter((depId) => depId !== taskId),
-      }))
-  );
+    try {
+      const res = await deleteTask(taskId);
+      if (!res.ok) {
+        setNotice({ type: 'error', text: res.data?.error || 'Could not delete task.' });
+        return;
+      }
 
-  if (editingTask?.id === taskId) {
-    setEditingTask(null);
-  }
-};
+      await loadTasksFromBackend();
+      if (editingTask?.id === taskId) {
+        setEditingTask(null);
+      }
+      setNotice({
+        type: 'success',
+        text: `Deleted task ${taskId} and cleaned up any dependent references in SQLite.`,
+      });
+    } catch {
+      setNotice({ type: 'error', text: 'Network error while deleting task.' });
+    }
+  };
 
   const handleStatusChange = async (taskId, status) => {
-  const task = tasks.find((t) => t.id === taskId);
-  if (!task) return;
+    const task = tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    setNotice(null);
 
-  const res = await updateTask(taskId, { ...task, status });
+    if (previewMode) {
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status } : t)));
+      return;
+    }
 
-  if (!res.ok) {
-    alert(res.data?.error || 'Could not update task status.');
-    return;
-  }
+    try {
+      const res = await updateTask(taskId, { ...task, status });
+      if (!res.ok) {
+        setNotice({
+          type: 'error',
+          text: res.data?.errors?.join(' ') || res.data?.error || 'Could not update task status.',
+        });
+        return;
+      }
 
-  setTasks((prev) =>
-    prev.map((t) => (t.id === taskId ? { ...t, status } : t))
-  );
-};
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status } : t)));
+    } catch {
+      setNotice({ type: 'error', text: 'Network error while updating task status.' });
+    }
+  };
 
   const handleEditFromAnyView = (task) => {
     setEditingTask(task);
@@ -267,7 +385,11 @@ const [tasks, setTasks] = useState([]);
           <div>
             <strong>API:</strong> <span className="mono">{API_BASE_URL}</span>
           </div>
-          <div>Tasks saved locally in browser storage. Scheduling computed by backend.</div>
+          <div>
+            {previewMode
+              ? 'Preview mode active (in-memory only).'
+              : 'Tasks persisted in backend SQLite database.'}
+          </div>
         </div>
       </aside>
 
@@ -320,9 +442,40 @@ const [tasks, setTasks] = useState([]);
           {apiError && (
             <div className="banner error">
               <span>{apiError}</span>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => runAnalysis(tasks)}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={async () => {
+                  const ok = await loadTasksFromBackend();
+                  if (ok) runAnalysis(tasks);
+                }}
+              >
                 Retry
               </button>
+            </div>
+          )}
+
+          {notice && (
+            <div className={`banner ${notice.type}`}>
+              <span>{notice.text}</span>
+              <div className="inline-actions">
+                {previewMode && backendStatus === 'up' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={loadTasksFromBackend}
+                  >
+                    Return to SQLite Tasks
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setNotice(null)}
+                >
+                  Dismiss
+                </button>
+              </div>
             </div>
           )}
 
@@ -358,8 +511,9 @@ const [tasks, setTasks] = useState([]);
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
               <div className="banner info">
                 <div>
-                  Task creation and editing are saved in <strong>frontend local storage</strong> so you can
-                  test any scenario instantly. Every scheduling calculation is requested live from the backend API.
+                  Task creation, edits, and deletions persist in the{' '}
+                  <strong>backend SQLite database</strong> (with cycle and dependency validation before
+                  saving). Every scheduling calculation is computed live by the backend algorithms.
                 </div>
               </div>
               <ProjectHeaderForm

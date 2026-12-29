@@ -66,7 +66,31 @@ function updateTask(id, task) {
 }
 
 function deleteTask(id) {
-  return db.prepare('DELETE FROM tasks WHERE id = ?').run(id).changes > 0;
+  const removeWithCleanup = db.transaction((taskId) => {
+    const result = db.prepare('DELETE FROM tasks WHERE id = ?').run(taskId);
+    if (result.changes === 0) {
+      return false;
+    }
+
+    const others = db.prepare('SELECT id, dependencies FROM tasks').all();
+    const updateDeps = db.prepare(`
+      UPDATE tasks
+      SET dependencies = ?, updatedAt = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `);
+
+    for (const row of others) {
+      const deps = JSON.parse(row.dependencies || '[]');
+      if (deps.includes(taskId)) {
+        const cleaned = deps.filter((depId) => depId !== taskId);
+        updateDeps.run(JSON.stringify(cleaned), row.id);
+      }
+    }
+
+    return true;
+  });
+
+  return removeWithCleanup(id);
 }
 
 module.exports = {
